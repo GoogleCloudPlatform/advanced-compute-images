@@ -33,6 +33,11 @@ if [[ "${OS_ID}" == "rocky" && "${OS_VERSION_ID}" == "8" ]]; then
 elif [[ "${OS_ID}" == "rocky" && "${OS_VERSION_ID}" == "9" ]]; then
   ANSIBLE_VERSION="12.2.0"
   PYTHON_CMD="python3.11"
+elif [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "22" ]]; then
+  # Ubuntu 22.04 ships Python 3.10 as system python3, while Ansible 12.2.0
+  # (ansible-core >= 2.19) requires Python >= 3.11 on the controller.
+  ANSIBLE_VERSION="12.2.0"
+  PYTHON_CMD="python3.11"
 elif [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "24" ]]; then
   ANSIBLE_VERSION="12.2.0"
   PYTHON_CMD="python3"
@@ -88,10 +93,14 @@ function wait_for_dnf_locks() {
 
 # --- Apt Install Ansible ---
 function install_ansible_using_apt(){
+  local apt_pkgs=(software-properties-common python3-pip python3-venv python3-full)
+  if [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "22" ]]; then
+    apt_pkgs+=(python3.11 python3.11-venv)
+  fi
   dpkg --configure -a || true
   apt-get update && \
   apt-get install -f -y && \
-  apt-get install -y software-properties-common python3-pip python3-venv python3-full && \
+  apt-get install -y "${apt_pkgs[@]}" && \
   ${PYTHON_CMD} -m venv "${ANSIBLE_VENV_DIR}" && \
   "${ANSIBLE_VENV_DIR}/bin/pip" install --upgrade pip setuptools wheel && \
   "${ANSIBLE_VENV_DIR}/bin/pip" install "ansible==${ANSIBLE_VERSION}"

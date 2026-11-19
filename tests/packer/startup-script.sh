@@ -32,6 +32,10 @@ elif [[ "${OS_ID}" == "rocky" && "${OS_VERSION_ID}" == "9" ]]; then
   ANSIBLE_VERSION="12.2.0"
   PYTHON_CMD="python3.11"
   ANSIBLE_VENV_DIR="${ANSIBLE_VENV_DIR:-/opt/ansible-venv}"
+elif [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "22" ]]; then
+  ANSIBLE_VERSION="12.2.0"
+  PYTHON_CMD="python3.11"
+  ANSIBLE_VENV_DIR="${ANSIBLE_VENV_DIR:-/opt/ansible-venv}"
 elif [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "24" ]]; then
   ANSIBLE_VERSION="12.2.0"
   PYTHON_CMD="python3"
@@ -92,10 +96,14 @@ function install_ansible_using_apt(){
     log_setup "Ansible is already installed in ${ANSIBLE_VENV_DIR}. Skipping reinstall."
     return 0
   fi
+  local apt_pkgs=(software-properties-common python3-pip python3-venv python3-full)
+  if [[ "${OS_ID}" == "ubuntu" && "${OS_VERSION_ID}" == "22" ]]; then
+    apt_pkgs+=(python3.11 python3.11-venv)
+  fi
   dpkg --configure -a || true
   apt-get update >> "$DEBUG_LOG" 2>&1 && \
   apt-get install -f -y >> "$DEBUG_LOG" 2>&1 && \
-  apt-get install -y software-properties-common python3-pip python3-venv python3-full >> "$DEBUG_LOG" 2>&1 && \
+  apt-get install -y "${apt_pkgs[@]}" >> "$DEBUG_LOG" 2>&1 && \
   ${PYTHON_CMD} -m venv "${ANSIBLE_VENV_DIR}" >> "$DEBUG_LOG" 2>&1 && \
   "${ANSIBLE_VENV_DIR}/bin/pip" install --upgrade pip >> "$DEBUG_LOG" 2>&1 && \
   "${ANSIBLE_VENV_DIR}/bin/pip" install "ansible==${ANSIBLE_VERSION}" >> "$DEBUG_LOG" 2>&1

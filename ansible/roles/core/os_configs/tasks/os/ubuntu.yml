@@ -34,20 +34,14 @@
   ansible.builtin.dpkg_selections:
     name: "{{ item }}"
     selection: hold
-  loop:
-    - "linux-image-{{ ansible_facts['kernel'] }}"
-    - "linux-headers-{{ ansible_facts['kernel'] }}"
-    - "linux-modules-{{ ansible_facts['kernel'] }}"
-    - "linux-modules-extra-{{ ansible_facts['kernel'] }}"
-    - "linux-tools-{{ ansible_facts['kernel'] }}"
-    - linux-image-gcp
-    - linux-headers-gcp
-    - linux-modules-gcp
-    - linux-modules-extra-gcp
-    - linux-tools-gcp
-    - linux-gcp
+  loop: >-
+    {{
+      ansible_facts.packages.keys()
+      | select('match', '^linux-(image|headers|modules|tools|gcp)(-|$)')
+      | sort
+      | list
+    }}
   become: true
-  when: item in ansible_facts.packages
 
 # ---------- Update Kernel and Reboot (Multi-Stage Pattern) ----------
 - name: Check if Ubuntu OS preparation (pre-reboot) is complete
@@ -75,7 +69,9 @@
 
     - name: Reboot to apply changes
       ansible.builtin.shell: sleep 5 && rm -rf /tmp/ansible && shutdown -r now "Rebooting after Ubuntu OS preparation"
-      async: 1
+      # ansible-core 2.19 enforces the async time limit: with async: 1 the job is killed
+      # before `sleep 5` finishes and the reboot never happens.
+      async: 120
       poll: 0
       ignore_errors: true
       become: true

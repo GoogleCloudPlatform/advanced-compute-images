@@ -25,6 +25,7 @@ packer {
 locals {
   has_slurm        = var.orchestrator == "slurm" && !contains(var.ansible_exclude_roles, "slurm")
   has_nvidia_stack = var.install_nvidia_stack && !contains(var.ansible_exclude_roles, "nvidia_stack")
+  has_lustre       = !contains(var.ansible_exclude_roles, "lustre")
 
   build_date = formatdate("YYYYMMDD", timestamp())
   ansible_dir = "../ansible"
@@ -45,6 +46,7 @@ locals {
     nccl_version            = var.nccl_version
     install_slurm   = local.has_slurm
     install_nvidia_stack = local.has_nvidia_stack
+    install_lustre  = local.has_lustre
     install_dcgm    = var.install_dcgm
     exclude_roles           = var.ansible_exclude_roles
     slurm_version           = var.slurm_version

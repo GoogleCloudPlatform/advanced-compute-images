@@ -51,6 +51,13 @@
         name: nfs
       when: not install_slurm
 
+    - name: Import Test for Lustre
+      ansible.builtin.include_role:
+        name: lustre
+      when:
+        - install_lustre | default(false) | bool
+        - ansible_facts['architecture'] == "x86_64"
+
     - name: Import Test for nvidia_stack
       ansible.builtin.include_role:
         name: nvidia_stack
