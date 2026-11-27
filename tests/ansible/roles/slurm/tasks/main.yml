@@ -182,6 +182,22 @@
       - ansible_facts['os_family'] == "RedHat"
       - ((cuda_runfile_url | default('')) is search('595')) or ((nvidia_driver_package_version | default('')) is search('595'))
 
+  - name: Verify no legacy EOL Python 3.9 seed wheels remain in /slurm/python/venv
+    ansible.builtin.shell: |
+      set -euo pipefail
+      embed_dir="/slurm/python/venv/lib/python3.13/site-packages/virtualenv/seed/wheels/embed"
+      if [ -d "${embed_dir}" ]; then
+        legacy="$(ls "${embed_dir}"/pip-26.0.*.whl "${embed_dir}"/setuptools-82.*.whl 2>/dev/null || true)"
+        if [ -n "${legacy}" ]; then
+          echo "ERROR: legacy EOL Python 3.9 seed wheels found in ${embed_dir}: ${legacy}"
+          exit 1
+        fi
+        ls "${embed_dir}"/pip-*.whl >/dev/null
+      fi
+    args:
+      executable: /bin/bash
+    changed_when: false
+
   rescue:
   - name: Use the failure_recorder role to log this failure
     ansible.builtin.include_role:

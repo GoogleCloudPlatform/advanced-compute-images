@@ -43,9 +43,3 @@
     - containerd.io
     - docker-buildx-plugin
     - docker-compose-plugin
-
-- name: Install docker-model-plugin on Rocky 9+
-  ansible.builtin.yum:
-    name: docker-model-plugin
-    state: latest
-  when: ansible_facts['distribution_major_version'] | int >= 9

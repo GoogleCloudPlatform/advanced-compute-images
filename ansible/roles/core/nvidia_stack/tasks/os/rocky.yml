@@ -32,8 +32,8 @@
   notify: Update dnf cache
 
 # ---------- Install CUDA Toolkit ----------
-# The CUDA Toolkit ships whole, including the bundled Nsight Compute and Nsight
-# Systems packages, under the NVIDIA Software Distribution Amendment.
+# The CUDA Toolkit ships complete and unmodified, including the bundled Nsight
+# Compute and Nsight Systems packages.
 - name: Install CUDA Toolkit packages
   ansible.builtin.dnf:
     name:
@@ -77,9 +77,8 @@
 - name: Ensure kernel headers and build tools are installed for DKMS
   ansible.builtin.dnf:
     name:
-      # Pinned to the running base kernel
-      - "kernel-devel-{{ ansible_facts['kernel'] }}"
-      - "kernel-headers-{{ ansible_facts['kernel'] }}"
+      - kernel-devel
+      - kernel-headers
       - gcc
       - make
       - dkms
@@ -199,8 +198,8 @@
 # ---------- Lock NVIDIA package versions ----------
 # Later steps run dnf updates (for example the slurm-gcp playbook). Lock the
 # NVIDIA packages at the versions installed above: Fabric Manager and NSCQ must
-# match the driver, and Nsight must stay at the version listed for the NVIDIA
-# distribution amendment.
+# match the driver, and Nsight must stay at the release bundled with this CUDA
+# Toolkit version.
 - name: Install the dnf versionlock plugin
   ansible.builtin.dnf:
     name: python3-dnf-plugin-versionlock

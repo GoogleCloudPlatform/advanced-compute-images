@@ -91,6 +91,27 @@
         regexp: '^\s*-\s*role:\s*lmod\s*\n'
         replace: ''
 
+    - name: Find slurm-gcp Ubuntu common package var files
+      ansible.builtin.find:
+        paths: /opt/slurm-gcp-repo/ansible/roles/common/vars
+        patterns: "ubuntu-*.yml"
+      register: slurm_gcp_ubuntu_common_vars
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    # slurm-gcp installs emacs on Ubuntu via roles/common/vars/ubuntu-*.yml.
+    # Nothing in ACI or Slurm depends on emacs, and its Ubuntu universe fixes
+    # are gated behind paid Ubuntu Pro ESM (CVE-2024-39331, CVE-2024-53920,
+    # CVE-2025-1244, CVE-2026-6861).
+    - name: Remove emacs from slurm-gcp Ubuntu common package lists
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: '^\s*-\s*emacs\s*\n'
+        replace: ''
+      loop: "{{ slurm_gcp_ubuntu_common_vars.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: ansible_facts['distribution'] == "Ubuntu"
+
     - name: Mark nvidia-container-toolkit packages as held
       ansible.builtin.dpkg_selections:
         name: "{{ item }}"

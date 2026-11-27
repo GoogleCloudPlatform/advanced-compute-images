@@ -48,9 +48,9 @@
   args:
     creates: /usr/local/cuda-{{ cuda_version.split('.')[:2] | join('.') }}
 
-# The CUDA Toolkit ships whole, including the bundled Nsight Compute and Nsight
-# Systems, under the NVIDIA Software Distribution Amendment. Only the multi-GB
-# installer itself is removed from the image.
+# The CUDA Toolkit ships complete and unmodified, including the bundled Nsight
+# Compute and Nsight Systems. Only the multi-GB installer itself is removed
+# from the image.
 - name: Remove CUDA installer from the image
   ansible.builtin.file:
     path: "{{ nvidia_installation_path }}/{{ cuda_installer_file_name }}"

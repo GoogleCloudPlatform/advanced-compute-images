@@ -51,6 +51,17 @@
     changed_when: false # This task doesn't change system state
     failed_when: docker_run_check.rc != 0
 
+  - name: Gather package facts for Docker plugin check
+    ansible.builtin.package_facts:
+      manager: auto
+
+  - name: Assert docker-model-plugin is not installed
+    ansible.builtin.assert:
+      that:
+        - "'docker-model-plugin' not in ansible_facts.packages"
+      fail_msg: "FAILURE: docker-model-plugin should not be installed."
+      quiet: true
+
   rescue:
   - name: Use the failure_recorder role to log this failure
     ansible.builtin.include_role:

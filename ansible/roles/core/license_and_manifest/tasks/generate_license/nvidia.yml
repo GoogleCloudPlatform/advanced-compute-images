@@ -13,10 +13,10 @@
 # limitations under the License.
 
 ---
-# Bundles every applicable NVIDIA license text (NVIDIA Software Distribution
-# Amendment §1(vi)) into the consolidated license directory. The package-native
-# copies under /usr/share/doc and /usr/share/licenses stay in place. The build
-# fails if a required license text is missing or is not plain text.
+# Bundles every applicable NVIDIA license text into the consolidated license
+# directory. The package-native copies under /usr/share/doc and
+# /usr/share/licenses stay in place. The build fails if a required license text
+# is missing or is not plain text.
 - name: Define NVIDIA license sources
   ansible.builtin.set_fact:
     nvidia_license_sources:

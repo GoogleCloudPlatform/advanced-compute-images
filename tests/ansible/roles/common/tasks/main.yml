@@ -227,22 +227,38 @@
               current /usr/bin/ansible-playbook exists={{ usr_bin_ansible_playbook_stat.stat.exists }}.
           when: not (ansible_facts['distribution'] | lower == 'rocky' and ansible_facts['distribution_major_version'] == '8')
 
-    - name: Verify kernel matches BaseOS and kernel-devel is pinned to it on RedHat/Rocky
+    - name: Verify system pip is upgraded to >= 26.2 and emacs is absent on Ubuntu
       ansible.builtin.shell: |
-        set -e
-        running="$(uname -r)"
-        cores="$(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort -u)"
-        echo "running=${running}"; echo "kernel-core installed:"; echo "${cores}"
-        if [ "$(echo "${cores}" | wc -l)" -ne 1 ]; then echo "more than one kernel-core installed" && exit 1; fi
-        if [ "${cores}" != "${running}" ]; then echo "installed kernel-core does not match running kernel" && exit 1; fi
-        rpm -q "kernel-devel-${running}" >/dev/null || { echo "kernel-devel-${running} not installed" && exit 1; }
-        if rpm -q kernel-devel --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' | grep -v -x "${running}" | grep -q .; then
-          echo "kernel-devel for a different kernel is installed" && exit 1
+        set -euo pipefail
+        if dpkg-query -W -f='${Status}\n' emacs 2>/dev/null | grep -q "install ok installed"; then
+          echo "ERROR: emacs should not be installed on Ubuntu ACI images"
+          exit 1
         fi
-        headers="$(rpm -q kernel-headers --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')"
-        echo "kernel-headers=${headers}"
-        if [ "${headers}" != "${running}" ]; then echo "kernel-headers does not match running kernel" && exit 1; fi
+        if dpkg-query -W -f='${Status}\n' python3-pip 2>/dev/null | grep -q "install ok installed"; then
+          pip_ver="$(python3 -c 'import pip; print(pip.__version__)')"
+          echo "system pip version: ${pip_ver}"
+          python3 -c 'import sys, pip; parts = tuple(int(p) for p in pip.__version__.split(".")[:2]); sys.exit(0 if parts >= (26, 2) else 1)' || { echo "ERROR: expected system pip >= 26.2, got ${pip_ver}"; exit 1; }
+          pip3 --version
+          stale="$(ls -d /usr/lib/python3/dist-packages/pip-24.* /usr/lib/python3/dist-packages/pip-22.* 2>/dev/null || true)"
+          if [ -n "${stale}" ]; then
+            echo "ERROR: stale system pip dist-info/egg-info still present: ${stale}"
+            exit 1
+          fi
+        fi
+      args:
+        executable: /bin/bash
       changed_when: false
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    - name: Verify only the running kernel is installed on RedHat/Rocky
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.packages['kernel-core'] | length == 1
+          - installed_kernel == ansible_facts['kernel']
+        fail_msg: "Expected single kernel-core {{ ansible_facts['kernel'] }}, found {{ ansible_facts.packages['kernel-core'] }}"
+      vars:
+        k: "{{ ansible_facts.packages['kernel-core'][0] }}"
+        installed_kernel: "{{ k.version }}-{{ k.release }}.{{ k.arch }}"
       when: ansible_facts['os_family'] == "RedHat"
 
   rescue:

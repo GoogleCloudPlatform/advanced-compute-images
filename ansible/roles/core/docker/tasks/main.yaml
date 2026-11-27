@@ -24,3 +24,9 @@
   package:
     name: docker-ce-rootless-extras
     state: present
+
+- name: Ensure docker-model-plugin is not installed
+  ansible.builtin.package:
+    name: docker-model-plugin
+    state: absent
+  become: true

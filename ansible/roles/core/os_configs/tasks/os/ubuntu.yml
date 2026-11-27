@@ -13,6 +13,24 @@
 # limitations under the License.
 
 ---
+# Ubuntu 22.04 ships apt 2.4.x where pkgCacheGenerator::NewPackage()
+# (apt-pkg/pkgcachegen.cc) passes an untracked VerIterator into NewProvides().
+# When DynamicMMap::Grow() calls mremap() during that allocation (default
+# APT::Cache-Start is 24 MiB, growing in 1 MiB steps), the stale iterator
+# dereferences the unmapped address and segfaults (SIGSEGV / rc 245 in
+# python3-apt and apt-check) once large repos such as NVIDIA CUDA are added.
+# Pre-sizing the initial cache mmap prevents mremap() during cache generation.
+- name: Increase APT initial cache mmap size on Ubuntu 22.04
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99-apt-cache-start
+    mode: "0644"
+    owner: root
+    group: root
+    content: |
+      APT::Cache-Start "200000000";
+  become: true
+  when: ansible_facts['distribution_major_version'] | int == 22
+
 - name: Ensure GCP kernel packages matching running kernel are installed for TPU images
   ansible.builtin.apt:
     name:

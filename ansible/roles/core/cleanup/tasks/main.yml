@@ -112,7 +112,7 @@
   become: true
   ansible.builtin.pip:
     name:
-      - pip>=26.0
+      - pip>=26.2
       - setuptools>=78.1.1
       - wheel>=0.46.2
     virtualenv: /opt/ansible-venv
@@ -219,6 +219,111 @@
     - ansible_venv_pip.stat.exists
     - (old_system_wheel_distinfo.matched | default(0)) > 0
 
+# Ubuntu 24.04/22.04 python3-pip ships pip 24.0/22.0.2 in /usr/lib/python3/dist-packages
+# (with vulnerable vendored urllib3/requests and pip CVEs CVE-2026-1703, CVE-2026-3219,
+# CVE-2026-6357, CVE-2026-8643, CVE-2026-13346). Upgrade pip in place to >= 26.2 while
+# keeping the python3-pip apt package and /usr/bin/pip3 entrypoint intact.
+- name: Find vulnerable system pip dist-info directories on Ubuntu
+  ansible.builtin.find:
+    paths: /usr/lib/python3/dist-packages
+    patterns:
+      - "pip-*.dist-info"
+      - "pip-*.egg-info"
+    excludes:
+      - "pip-26.[2-9]*"
+      - "pip-2[7-9]*"
+      - "pip-[3-9][0-9]*"
+    file_type: directory
+  register: old_system_pip_distinfo
+  when: ansible_facts['distribution'] == "Ubuntu"
+
+- name: Remove old system pip package directory before in-place upgrade on Ubuntu
+  become: true
+  ansible.builtin.file:
+    path: /usr/lib/python3/dist-packages/pip
+    state: absent
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - ansible_venv_pip.stat.exists
+    - (old_system_pip_distinfo.matched | default(0)) > 0
+
+- name: Upgrade system Python pip package on Ubuntu
+  become: true
+  ansible.builtin.pip:
+    name:
+      - pip>=26.2
+    executable: /opt/ansible-venv/bin/pip
+    extra_args: "--no-deps --target /usr/lib/python3/dist-packages"
+    state: latest
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - ansible_venv_pip.stat.exists
+    - (old_system_pip_distinfo.matched | default(0)) > 0
+
+- name: Remove superseded system pip dist-info directories on Ubuntu
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ old_system_pip_distinfo.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - ansible_facts['distribution'] == "Ubuntu"
+    - ansible_venv_pip.stat.exists
+    - (old_system_pip_distinfo.matched | default(0)) > 0
+
+# virtualenv >= 21 in /slurm/python/venv bundles patched pip (>= 26.3) and
+# setuptools (>= 84.2) for Python 3.10-3.13 alongside legacy EOL Python 3.9
+# seed wheels (pip-26.0.1, setuptools-82.0.1). Remove only the legacy Python 3.9
+# seed wheels once patched wheels are confirmed present.
+- name: Check for patched pip seed wheels in /slurm/python/venv virtualenv embed directory
+  ansible.builtin.find:
+    paths: /slurm/python/venv/lib/python3.13/site-packages/virtualenv/seed/wheels/embed
+    patterns:
+      - "pip-26.[2-9]*.whl"
+      - "pip-2[7-9]*.whl"
+      - "pip-[3-9][0-9]*.whl"
+  register: slurm_venv_patched_pip_wheels
+
+- name: Find legacy EOL Python 3.9 seed wheels in /slurm/python/venv virtualenv embed directory
+  ansible.builtin.find:
+    paths: /slurm/python/venv/lib/python3.13/site-packages/virtualenv/seed/wheels/embed
+    patterns:
+      - "pip-26.0.*.whl"
+      - "pip-2[0-5].*.whl"
+      - "setuptools-8[0-3].*.whl"
+      - "setuptools-[0-7][0-9].*.whl"
+  register: slurm_venv_legacy_seed_wheels
+  when: (slurm_venv_patched_pip_wheels.matched | default(0)) > 0
+
+- name: Remove legacy EOL Python 3.9 seed wheels from /slurm/python/venv
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ slurm_venv_legacy_seed_wheels.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - (slurm_venv_patched_pip_wheels.matched | default(0)) > 0
+    - (slurm_venv_legacy_seed_wheels.matched | default(0)) > 0
+
+- name: Ensure unused emacs packages are absent on Ubuntu
+  become: true
+  ansible.builtin.apt:
+    name:
+      - emacs
+      - emacs-gtk
+      - emacs-nox
+      - emacs-el
+      - emacs-common
+      - emacs-bin-common
+      - emacsen-common
+    state: absent
+    purge: true
+  when: ansible_facts['distribution'] == "Ubuntu"
+
 # -----------------------------------------------------------------
 #  System Cleanups
 # -----------------------------------------------------------------
@@ -227,6 +332,24 @@
   become: true
   when: ansible_facts['os_family'] == 'Debian'
   changed_when: false
+
+- name: Gather installed package facts on RedHat/Rocky
+  become: true
+  ansible.builtin.package_facts:
+    manager: auto
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Remove non-running kernels on RedHat/Rocky
+  become: true
+  ansible.builtin.package:
+    name: "kernel*-{{ item.version }}-{{ item.release }}.{{ item.arch }}"
+    state: absent
+  loop: "{{ (ansible_facts.packages | default({})).get('kernel-core', []) }}"
+  loop_control:
+    label: "{{ item.version }}-{{ item.release }}.{{ item.arch }}"
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - (item.version ~ '-' ~ item.release ~ '.' ~ item.arch) != ansible_facts['kernel']
 
 - name: Clean Package Manager Caches (RedHat)
   ansible.builtin.command: dnf clean all
